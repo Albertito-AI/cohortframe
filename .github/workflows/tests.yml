@@ -64,3 +64,17 @@ jobs:
           path: browser-results/
           retention-days: 14
           if-no-files-found: warn
+      - name: Verify the installed package outside the checkout
+        working-directory: ${{ runner.temp }}
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          import sys
+          import sysconfig
+
+          check = "import cohortframe; from pathlib import Path; import sysconfig; location = Path(cohortframe.__file__).resolve(); assert location.is_relative_to(Path(sysconfig.get_path('purelib')).resolve()), location; print(location)"
+          subprocess.run([sys.executable, '-I', '-c', check], check=True)
+          subprocess.run([sys.executable, '-m', 'pip', 'check'], check=True)
+          command = Path(sysconfig.get_path('scripts')) / ('cohortframe.exe' if sys.platform == 'win32' else 'cohortframe')
+          subprocess.run([str(command), '--help'], check=True)

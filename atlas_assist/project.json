@@ -1,0 +1,10 @@
+{
+  "project": "cohortframe",
+  "sources": [
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/SUCCESSION.md",
+    "docs/SECURITY.md"
+  ],
+  "sample_query": "scene render"
+}

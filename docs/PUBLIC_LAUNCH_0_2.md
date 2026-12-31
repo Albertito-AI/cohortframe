@@ -2,7 +2,7 @@
 
 Recorded 1 November 2026.
 
-- Public product page and composer: https://cohortframe-studio.travelingbert.chatgpt.site
+- Public product page and composer: https://alberttansinhon.com/cohortframe/
 - Native deployment status: succeeded. Public audience confirmed. Site version 1.
 - Product source commit: `b4d3ce55ec50966fd27c55ae4da9bd72b2445fe9`.
 - GitHub CI: all steps succeeded in [run 41304186535](https://github.com/Albertito-AI/cohortframe/actions/runs/41304186535).

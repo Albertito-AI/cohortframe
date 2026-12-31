@@ -9,7 +9,7 @@ The current source is version 0.2.0. The latest GitHub tagged release is
 predates the visual composer. Use the current source for the commands and
 composer described below; the old release wheel retains its original scope.
 
-[**Open the visual composer**](https://cohortframe-studio.travelingbert.chatgpt.site) · [Get started](#quick-start) · [Release checks](docs/RELEASE_0_2.md) · [Known limits](#scope-and-limits)
+[**Open the visual composer**](https://alberttansinhon.com/cohortframe/) · [Get started](#quick-start) · [Release checks](docs/RELEASE_0_2.md) · [Known limits](#scope-and-limits)
 
 CohortFrame turns structured title-card briefs into H.264 MP4 videos. Compose scenes in the browser or write JSON directly, preview the exact layouts, then render on your own machine with an optional PCM WAV soundtrack. Each render retains an inspectable job record, input snapshot and output hash.
 
@@ -56,7 +56,7 @@ If the command is not on your PATH, use `python -m cohortframe`. The global `--h
 
 ## Compose, preview, render
 
-1. Use the [visual composer](https://cohortframe-studio.travelingbert.chatgpt.site#composer), then download `cohortframe-project.json`. The browser preview is illustrative. No brief or audio is uploaded by the composer.
+1. Use the [visual composer](https://alberttansinhon.com/cohortframe/#composer), then download `cohortframe-project.json`. The browser preview is illustrative. No brief or audio is uploaded by the composer.
 2. Check the exact layout locally:
 
 ```sh

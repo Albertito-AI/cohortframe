@@ -349,14 +349,36 @@ class Store:
                     if folder is not None and folder.exists():
                         shutil.rmtree(folder)
 
+    def _read_snapshot(self, row: sqlite3.Row, folder: Path) -> dict[str, Any]:
+        """Parse a bounded, digest-matching snapshot from the job directory."""
+        if folder.is_symlink() or not folder.resolve().is_relative_to(self.jobs_dir.resolve()):
+            raise ValidationError("Job input directory is outside the workspace.")
+        file = folder / "snapshot.json"
+        if file.is_symlink() or not file.is_file():
+            raise ValidationError("Snapshot must be a regular file, not a symbolic link.")
+        flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
+                 getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        descriptor = os.open(file, flags)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise ValidationError("Snapshot must be a regular file.")
+            with os.fdopen(descriptor, "rb", closefd=False) as incoming:
+                raw = incoming.read(MAX_JSON_BYTES + 1)
+        finally:
+            os.close(descriptor)
+        if len(raw) > MAX_JSON_BYTES:
+            raise ValidationError("Snapshot exceeds the JSON size limit.")
+        if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row["snapshot_digest"]):
+            raise ValidationError("Immutable snapshot was modified; refusing to use it.")
+        return parse_json(raw)
+
     def _job(self, row: sqlite3.Row) -> dict[str, Any]:
         folder = self.jobs_dir / validate_id(row["id"])
         fields = ("id", "project_id", "project_revision", "state", "created_at", "updated_at", "started_at", "finished_at", "attempts", "worker_pid", "idempotency_key", "request_digest", "snapshot_digest")
         result = {key: row[key] for key in fields}
         result.update({"snapshot_dir": str(folder), "snapshot_path": str(folder / "snapshot.json"), "result": json.loads(row["result_json"]) if row["result_json"] else None, "error": json.loads(row["error_json"]) if row["error_json"] else None})
         try:
-            with (folder / "snapshot.json").open("rb") as incoming:
-                result["snapshot"] = parse_json(incoming.read(MAX_JSON_BYTES + 1))
+            result["snapshot"] = self._read_snapshot(row, folder)
         except (OSError, ValidationError):
             result["snapshot"] = None
         return result
@@ -402,18 +424,7 @@ class Store:
 
     def _verified_snapshot(self, row: sqlite3.Row) -> tuple[dict[str, Any], Path]:
         folder = self.jobs_dir / validate_id(row["id"])
-        if folder.is_symlink() or not folder.resolve().is_relative_to(self.jobs_dir.resolve()):
-            raise ValidationError("Job input directory is outside the workspace.")
-        file = folder / "snapshot.json"
-        if file.is_symlink():
-            raise ValidationError("Snapshot must not be a symbolic link.")
-        with file.open("rb") as incoming:
-            raw = incoming.read(MAX_JSON_BYTES + 1)
-        if len(raw) > MAX_JSON_BYTES:
-            raise ValidationError("Snapshot exceeds the JSON size limit.")
-        if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row["snapshot_digest"]):
-            raise ValidationError("Immutable snapshot was modified; refusing to render it.")
-        snapshot = parse_json(raw)
+        snapshot = self._read_snapshot(row, folder)
         manifest = validate_manifest(snapshot["manifest"])
         if snapshot.get("snapshot_version") != SNAPSHOT_VERSION or snapshot.get("project_id") != row["project_id"] or snapshot.get("project_revision") != row["project_revision"] or _digest(manifest) != snapshot.get("manifest_sha256"):
             raise ValidationError("Snapshot identity or manifest integrity does not match its job.")

@@ -102,7 +102,7 @@ cohortframe job recover
 cohortframe job retry JOB_ID --run
 ```
 
-Stale edits fail. Submitted jobs retain their original inputs. Idempotency keys are project-scoped; a conflicting revision cannot silently reuse the same key. Queued work runs only on explicit invocation. Cancellation requests are observed during execution. Recovery detects abandoned POSIX workers. See [architecture](docs/ARCHITECTURE.md) before automating retries.
+Stale edits fail. Submitted jobs retain their original inputs. Job inspection returns the snapshot only when its bounded bytes match the recorded digest; a missing, unreadable or modified snapshot is reported as `null` without hiding the job state. Execution still verifies the manifest and any snapshotted audio before rendering. Idempotency keys are project-scoped; a conflicting revision cannot silently reuse the same key. Queued work runs only on explicit invocation. Cancellation requests are observed during execution. Recovery detects abandoned POSIX workers. See [architecture](docs/ARCHITECTURE.md) before automating retries.
 
 ## Scope and limits
 

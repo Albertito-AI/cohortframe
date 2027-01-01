@@ -15,6 +15,8 @@ CohortFrame turns structured title-card briefs into H.264 MP4 videos. Compose sc
 
 Use it for short announcements, research explainers, project updates and repeatable agent workflows. There are no connected generation providers, provider keys or paid API calls.
 
+The [CohortFrame white paper](https://github.com/Albertito-AI/cohortframe/blob/main/wiki/Whitepaper.md) traces a title correction through two project revisions and shows how to identify the version used for an earlier export.
+
 ## What is new in 0.2
 
 - **Visual composer:** three starter templates; landscape, portrait and square formats; scene editing, ordering and duplication; sequence playback; undo/redo; browser-local drafts; strict JSON import and export.

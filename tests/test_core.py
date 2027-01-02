@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 from cohortframe.core import Store, _alive
 from cohortframe.models import (
-    IdempotencyConflictError, JobCancelled, NotFoundError, RevisionConflictError,
+    MAX_JSON_BYTES, IdempotencyConflictError, JobCancelled, NotFoundError, RevisionConflictError,
     StateError, ValidationError, parse_json, scene_frames, validate_manifest,
 )
 
@@ -247,6 +247,69 @@ class CoreTests(unittest.TestCase):
         with self.assertRaises(StateError):
             self.store.retry_job(job["id"])
         self.assertEqual(self.store.cancel_job(job["id"])["state"], "succeeded")
+
+    def test_inspection_and_idempotent_submission_do_not_return_modified_snapshot(self):
+        job = self.submit()
+        path = Path(job["snapshot_path"])
+        original = path.read_bytes()
+        self.assertEqual(self.store.get_job(job["id"])["snapshot"], job["snapshot"])
+        path.chmod(0o600)
+        changed = copy.deepcopy(job["snapshot"])
+        changed["manifest"]["scenes"][0]["title"] = "CHANGED"
+        path.write_text(json.dumps(changed))
+        for result in (self.store.get_job(job["id"]), self.store.list_jobs()[0], self.submit()):
+            self.assertEqual(result["state"], "queued")
+            self.assertEqual(result["snapshot_digest"], job["snapshot_digest"])
+            self.assertIsNone(result["snapshot"])
+        path.write_bytes(original)
+        self.assertEqual(self.store.get_job(job["id"])["snapshot"], job["snapshot"])
+
+    def test_listing_keeps_valid_jobs_when_other_snapshots_are_unavailable(self):
+        missing = self.submit("missing")
+        oversized = self.submit("oversized")
+        valid = self.submit("valid")
+        missing_path = Path(missing["snapshot_path"])
+        missing_path.chmod(0o600)
+        missing_path.unlink()
+        big = Path(oversized["snapshot_path"])
+        big.chmod(0o600)
+        big.write_bytes(b" " * (MAX_JSON_BYTES + 1))
+        records = {entry["id"]: entry for entry in self.store.list_jobs()}
+        self.assertEqual(records[valid["id"]]["snapshot"], valid["snapshot"])
+        self.assertIsNone(records[missing["id"]]["snapshot"])
+        self.assertIsNone(records[oversized["id"]]["snapshot"])
+
+    @unittest.skipUnless(os.name == "posix" and hasattr(os, "mkfifo"), "Requires POSIX named pipes")
+    def test_nonregular_snapshot_does_not_block_inspection_or_execution(self):
+        job = self.submit()
+        path = Path(job["snapshot_path"])
+        path.unlink()
+        os.mkfifo(path)
+        environment = os.environ.copy()
+        environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+        for action in ("show", "run"):
+            with self.subTest(action=action):
+                result = subprocess.run(
+                    [sys.executable, "-m", "cohortframe", "--home", str(self.store.home),
+                     "job", action, job["id"]], capture_output=True, text=True,
+                    env=environment, timeout=5)
+                self.assertEqual(result.returncode, 0 if action == "show" else 4, result.stderr)
+                record = json.loads(result.stdout)["result"]
+                self.assertIsNone(record["snapshot"])
+                self.assertEqual(record["state"], "queued" if action == "show" else "failed")
+        path.unlink()
+
+    @unittest.skipUnless(os.name == "posix", "Symlink behavior exercised on POSIX")
+    def test_inspection_rejects_snapshot_symlink_even_with_matching_bytes(self):
+        job = self.submit()
+        path = Path(job["snapshot_path"])
+        outside = self.root / "copy.json"
+        outside.write_bytes(path.read_bytes())
+        path.unlink()
+        path.symlink_to(outside)
+        self.assertIsNone(self.store.get_job(job["id"])["snapshot"])
+        self.assertIsNone(self.store.list_jobs()[0]["snapshot"])
+        self.assertEqual(self.store.cancel_job(job["id"])["state"], "cancelled")
 
     def test_snapshot_tampering_is_detected_before_runner(self):
         job = self.submit()
